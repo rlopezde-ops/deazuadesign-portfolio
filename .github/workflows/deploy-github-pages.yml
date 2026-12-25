@@ -8,7 +8,11 @@
 #
 # Public Spanish repo: no secret needed. Private: SPANISH_REPO_TOKEN (read access).
 #
-# Only the build output is published: site/out (Next.js static export) plus apps/spanish.
+# Private holiday-2026 repo: needs HOLIDAY_REPO_TOKEN (fine-grained PAT, that repo only,
+# Contents: read). Without the secret the page is skipped and the rest still deploys.
+#
+# Only the build output is published: site/out (Next.js static export) plus
+# apps/spanish and apps/holiday-2026.
 name: Deploy GitHub Pages
 on:
     push:
@@ -52,6 +56,21 @@ jobs:
           test -f spanish-app/package.json
           test -f spanish-app/package-lock.json
 
+      - name: Fetch holiday page (private repo)
+        env:
+          PAT: ${{ secrets.HOLIDAY_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf holiday-2026
+          TRIMMED="$(printf '%s' "$PAT" | tr -d ' \t\r\n')"
+          if [ -z "$TRIMMED" ]; then
+            echo "::warning::HOLIDAY_REPO_TOKEN is not set, so /apps/holiday-2026/ will not be published"
+            exit 0
+          fi
+          # A bad or expired token fails the deploy here, which leaves the live site as it was
+          git clone --depth 1 "https://x-access-token:${TRIMMED}@github.com/rlopezde-ops/holiday-2026.git" holiday-2026
+          test -f holiday-2026/index.html
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -86,13 +105,17 @@ jobs:
           test -f out/leadership.html
           test -f out/assets/images/logo.png
 
-      - name: Assemble site (portfolio + apps/spanish)
+      - name: Assemble site (portfolio + apps)
         run: |
           set -euxo pipefail
           mkdir -p _site
           cp -R site/out/. _site/
           mkdir -p _site/apps/spanish
           cp -r spanish-app/dist/. _site/apps/spanish/
+          if [ -d holiday-2026 ]; then
+            mkdir -p _site/apps/holiday-2026
+            cp -r holiday-2026/index.html holiday-2026/img _site/apps/holiday-2026/
+          fi
           : > _site/.nojekyll
           test -f _site/index.html
           test -f _site/apps/spanish/index.html
